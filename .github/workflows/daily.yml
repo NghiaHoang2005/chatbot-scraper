@@ -1,0 +1,51 @@
+name: daily-sync
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  sync:
+    if: github.event_name != 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t kb-sync .
+      - name: Scrape and sync delta
+        run: |
+          mkdir -p out
+          docker run --rm \
+            -e GEMINI_API_KEY="${{ secrets.GEMINI_API_KEY }}" \
+            -e FILE_SEARCH_STORE="${{ vars.FILE_SEARCH_STORE || 'optibot-kb' }}" \
+            -e OUT_DIR=/tmp/articles \
+            -e LAST_RUN_FILE=/out/last_run.json \
+            -v "$PWD/out:/out" \
+            kb-sync
+      - name: Job summary
+        if: always()
+        run: |
+          echo '### Sync result' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat out/last_run.json >> "$GITHUB_STEP_SUMMARY" || echo "no summary" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: last_run
+          path: out/last_run.json
+          if-no-files-found: warn

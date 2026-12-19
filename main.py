@@ -1,22 +1,18 @@
-"""Daily job: scrape help-center articles, convert to Markdown, sync the delta.
-
-Usage:
-    python main.py                # scrape + upload changes to the vector store
-    python main.py --scrape-only  # just write Markdown files to ./articles
-"""
-
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from google import genai
 
 from converter import article_to_markdown, filename_for
 from scraper import DEFAULT_BASE_URL, fetch_articles
+from uploader import StoreSync
 
 log = logging.getLogger("main")
 
@@ -39,9 +35,11 @@ def main(argv: list[str] | None = None) -> int:
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    for name in ("httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    parser = argparse.ArgumentParser(description="Scrape help-center articles, convert to Markdown, sync the delta.")
     parser.add_argument("--scrape-only", action="store_true", help="write Markdown, skip upload")
-    parser.add_argument("--limit", type=int, default=int(os.getenv("ARTICLE_LIMIT", "0")) or None)
+    parser.add_argument("--limit", type=int, default=int(os.getenv("ARTICLE_LIMIT") or 0) or None)
     parser.add_argument("--out-dir", default=os.getenv("OUT_DIR", "articles"))
     args = parser.parse_args(argv)
 
@@ -51,8 +49,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.scrape_only:
         return 0
-    log.error("Upload step not implemented yet")
-    return 1
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        log.error("GEMINI_API_KEY is not set")
+        return 1
+    sync = StoreSync(genai.Client(api_key=api_key), os.getenv("FILE_SEARCH_STORE") or "optibot-kb")
+    summary = sync.sync(docs, Path(args.out_dir), allow_delete=args.limit is None)
+    summary["articles_scraped"] = len(docs)
+    log.info("Run summary: %s", json.dumps(summary))
+    Path(os.getenv("LAST_RUN_FILE", "last_run.json")).write_text(json.dumps(summary, indent=2) + "\n")
+    return 0
 
 
 if __name__ == "__main__":
