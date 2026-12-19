@@ -12,11 +12,19 @@ DEFAULT_LOCALE = "en-us"
 
 def _get_json(session: requests.Session, url: str, retries: int = 4) -> dict:
     for attempt in range(retries + 1):
-        resp = session.get(url, timeout=30)
+        try:
+            resp = session.get(url, timeout=30)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt == retries:
+                raise
+            log.warning("%s on %s, retrying in %ss", type(exc).__name__, url, 2 ** attempt)
+            time.sleep(2 ** attempt)
+            continue
         if resp.status_code == 429 or resp.status_code >= 500:
             if attempt == retries:
                 resp.raise_for_status()
-            wait = int(resp.headers.get("Retry-After", 2 ** attempt))
+            retry_after = resp.headers.get("Retry-After", "")
+            wait = int(retry_after) if retry_after.isdigit() else 2 ** attempt
             log.warning("HTTP %s on %s, retrying in %ss", resp.status_code, url, wait)
             time.sleep(wait)
             continue

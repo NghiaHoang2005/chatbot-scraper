@@ -15,27 +15,36 @@ SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 • Max 5 bullet points; else link to the doc.
 • Cite up to 3 "Article URL:" lines per reply."""
 
-def ask(client: genai.Client, store: str, model: str, question: str) -> str:
+
+def ask(client: genai.Client, store: str, model: str, history: list[dict]) -> tuple[str, list[str]]:
+    """history: [{"role": "user" | "model", "text": ...}], ending with the new question.
+
+    Returns the answer and the store documents File Search retrieved for it.
+    """
     response = with_retry(
         client.models.generate_content,
         model=model,
-        contents=question,
+        contents=[
+            types.Content(role=turn["role"], parts=[types.Part(text=turn["text"])]) for turn in history
+        ],
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             tools=[types.Tool(file_search=types.FileSearch(file_search_store_names=[store]))],
         ),
     )
-    answer = response.text or "(no answer)"
-    # File Search reports which documents it read; show them so citations are checkable.
     metadata = response.candidates[0].grounding_metadata if response.candidates else None
     sources: list[str] = []
     for chunk in (metadata.grounding_chunks or []) if metadata else []:
         title = chunk.retrieved_context.title if chunk.retrieved_context else None
         if title and title not in sources:
             sources.append(title)
+    return response.text or "(no answer)", sources[:3]
+
+
+def _print_answer(text: str, sources: list[str]) -> None:
+    print(text)
     if sources:
-        answer += "\n\nRetrieved from: " + ", ".join(sources[:3])
-    return answer
+        print("\nRetrieved from: " + ", ".join(sources))
 
 
 def main(argv: list[str]) -> int:
@@ -44,8 +53,9 @@ def main(argv: list[str]) -> int:
     store = StoreSync(client, config.FILE_SEARCH_STORE).store
 
     if argv:
-        print(ask(client, store, model, " ".join(argv)))
+        _print_answer(*ask(client, store, model, [{"role": "user", "text": " ".join(argv)}]))
         return 0
+    history: list[dict] = []
     while True:
         try:
             question = input("\nYou: ").strip()
@@ -53,7 +63,11 @@ def main(argv: list[str]) -> int:
             break
         if not question:
             break
-        print("\nOptiBot:", ask(client, store, model, question))
+        history.append({"role": "user", "text": question})
+        text, sources = ask(client, store, model, history)
+        history.append({"role": "model", "text": text})
+        print("\nOptiBot: ", end="")
+        _print_answer(text, sources)
     return 0
 
 

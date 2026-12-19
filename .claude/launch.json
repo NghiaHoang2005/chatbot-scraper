@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "optibot-ui",
+      "runtimeExecutable": "docker",
+      "runtimeArgs": ["run", "--rm", "--init", "--name", "optibot-ui", "--env-file", ".env",
+                      "-e", "WEB_HOST=0.0.0.0", "-p", "127.0.0.1:8000:8000",
+                      "-v", "/data/projects/chatbot-scraper:/app", "chatbot-scraper-dev", "python", "web.py"],
+      "port": 8000
+    }
+  ]
+}

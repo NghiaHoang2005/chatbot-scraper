@@ -38,3 +38,27 @@ def test_estimate_chunks():
     assert estimate_chunks("word " * 401) == 2
     assert estimate_chunks("word " * 760) == 2
     assert estimate_chunks("word " * 761) == 3
+
+
+def test_sync_replaces_updated_article_right_before_upload(tmp_path):
+    from uploader import StoreSync
+
+    calls = []
+    sync = StoreSync.__new__(StoreSync)  # skip __init__: no API client needed
+    sync.store = "fileSearchStores/test"
+    sync.remote_docs = lambda: {
+        "1": RemoteDoc(name="docs/1", sha=sha256("old")),
+        "9": RemoteDoc(name="docs/9", sha="x"),
+    }
+    sync.delete = lambda name: calls.append(("delete", name))
+    sync.upload = lambda path, markdown: calls.append(("upload", path.name))
+
+    summary = sync.sync({"1-a.md": "new", "2-b.md": "added"}, tmp_path)
+
+    assert calls == [
+        ("upload", "2-b.md"),
+        ("delete", "docs/1"),
+        ("upload", "1-a.md"),
+        ("delete", "docs/9"),
+    ]
+    assert (summary["added"], summary["updated"], summary["deleted"]) == (1, 1, 1)

@@ -25,3 +25,6 @@ OUT_DIR = _get("OUT_DIR", "articles")
 LAST_RUN_FILE = _get("LAST_RUN_FILE", "last_run.json")
 LOG_LEVEL = _get("LOG_LEVEL", "INFO")
 ARTICLE_LIMIT = int(_get("ARTICLE_LIMIT", "0")) or None
+# localhost only by default: every chat request spends API quota.
+WEB_HOST = _get("WEB_HOST", "127.0.0.1")
+WEB_PORT = int(_get("WEB_PORT", "8000"))

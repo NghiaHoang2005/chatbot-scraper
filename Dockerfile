@@ -10,5 +10,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
 
-# Runs the scrape -> diff -> upload job once and exits.
 ENTRYPOINT ["python", "main.py"]

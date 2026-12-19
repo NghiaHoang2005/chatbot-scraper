@@ -14,6 +14,7 @@ from chunking import chunking_config, estimate_chunks
 log = logging.getLogger(__name__)
 
 RETRYABLE = {429, 500, 502, 503, 504}
+UPLOAD_TIMEOUT_S = 300
 
 
 def sha256(text: str) -> str:
@@ -32,10 +33,12 @@ class RemoteDoc:
 
 @dataclass
 class Delta:
-    added: list[str] = field(default_factory=list)  # filenames
-    updated: list[str] = field(default_factory=list)  # filenames
-    skipped: list[str] = field(default_factory=list)  # filenames
-    deleted: list[str] = field(default_factory=list)  # article ids
+    """Filenames per group, except `deleted`, which holds article ids."""
+
+    added: list[str] = field(default_factory=list)
+    updated: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)
 
 
 def plan_delta(local: dict[str, str], remote: dict[str, RemoteDoc], allow_delete: bool = True) -> Delta:
@@ -112,7 +115,10 @@ class StoreSync:
                 "chunking_config": chunking_config(),
             },
         )
+        deadline = time.monotonic() + UPLOAD_TIMEOUT_S
         while not op.done:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"Upload of {path.name} did not finish in {UPLOAD_TIMEOUT_S}s")
             time.sleep(2)
             op = with_retry(self.client.operations.get, op)
         if op.error:
@@ -129,9 +135,11 @@ class StoreSync:
             len(delta.added), len(delta.updated), len(delta.skipped), len(delta.deleted),
         )
         chunks = 0
-        for filename in delta.updated:
-            self.delete(remote[article_id(filename)].name)
+        updated = set(delta.updated)
         for filename in delta.added + delta.updated:
+            if filename in updated:
+                # The store has no in-place update: drop the old version right before re-uploading.
+                self.delete(remote[article_id(filename)].name)
             self.upload(out_dir / filename, local[filename])
             chunks += estimate_chunks(local[filename])
             log.info("Uploaded %s", filename)
