@@ -7,7 +7,6 @@ import requests
 
 log = logging.getLogger(__name__)
 
-DEFAULT_BASE_URL = "https://support.optisigns.com"
 DEFAULT_LOCALE = "en-us"
 
 
@@ -27,7 +26,7 @@ def _get_json(session: requests.Session, url: str, retries: int = 4) -> dict:
 
 
 def fetch_articles(
-    base_url: str = DEFAULT_BASE_URL,
+    base_url: str,
     locale: str = DEFAULT_LOCALE,
     limit: int | None = None,
     session: requests.Session | None = None,

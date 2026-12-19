@@ -30,8 +30,8 @@ jobs:
         run: |
           mkdir -p out
           docker run --rm \
-            -e GEMINI_API_KEY="${{ secrets.GEMINI_API_KEY }}" \
-            -e FILE_SEARCH_STORE="${{ vars.FILE_SEARCH_STORE || 'optibot-kb' }}" \
+            -e API_KEY="${{ secrets.API_KEY }}" \
+            -e FILE_SEARCH_STORE="${{ vars.FILE_SEARCH_STORE }}" \
             -e OUT_DIR=/tmp/articles \
             -e LAST_RUN_FILE=/out/last_run.json \
             -v "$PWD/out:/out" \

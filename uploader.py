@@ -57,7 +57,7 @@ def plan_delta(local: dict[str, str], remote: dict[str, RemoteDoc], allow_delete
     return delta
 
 
-def _with_retry(fn, *args, retries: int = 5, **kwargs):
+def with_retry(fn, *args, retries: int = 5, **kwargs):
     for attempt in range(retries + 1):
         try:
             return fn(*args, **kwargs)
@@ -79,17 +79,17 @@ class StoreSync:
         stores = self.client.file_search_stores
         if display_name.startswith("fileSearchStores/"):
             return display_name
-        for store in _with_retry(stores.list):
+        for store in with_retry(stores.list):
             if store.display_name == display_name:
                 log.info("Using File Search store %s (%s)", display_name, store.name)
                 return store.name
-        store = _with_retry(stores.create, config={"display_name": display_name})
+        store = with_retry(stores.create, config={"display_name": display_name})
         log.info("Created File Search store %s (%s)", display_name, store.name)
         return store.name
 
     def remote_docs(self) -> dict[str, RemoteDoc]:
         docs: dict[str, RemoteDoc] = {}
-        pager = _with_retry(self.client.file_search_stores.documents.list, parent=self.store, config={"page_size": 20})
+        pager = with_retry(self.client.file_search_stores.documents.list, parent=self.store, config={"page_size": 20})
         for doc in pager:
             meta = {m.key: m.string_value for m in doc.custom_metadata or []}
             if "article_id" in meta:
@@ -98,7 +98,7 @@ class StoreSync:
 
     def upload(self, path: Path, markdown: str) -> None:
         aid = article_id(path.name)
-        op = _with_retry(
+        op = with_retry(
             self.client.file_search_stores.upload_to_file_search_store,
             file_search_store_name=self.store,
             file=str(path),
@@ -114,12 +114,12 @@ class StoreSync:
         )
         while not op.done:
             time.sleep(2)
-            op = _with_retry(self.client.operations.get, op)
+            op = with_retry(self.client.operations.get, op)
         if op.error:
             raise RuntimeError(f"Upload of {path.name} failed: {op.error}")
 
     def delete(self, doc_name: str) -> None:
-        _with_retry(self.client.file_search_stores.documents.delete, name=doc_name, config={"force": True})
+        with_retry(self.client.file_search_stores.documents.delete, name=doc_name, config={"force": True})
 
     def sync(self, local: dict[str, str], out_dir: Path, allow_delete: bool = True) -> dict:
         remote = self.remote_docs()
