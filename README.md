@@ -1,5 +1,7 @@
 # kb-sync: help-center → Gemini File Search, daily
 
+**Demo video (7 min):** https://drive.google.com/file/d/1LuhpT1hI6bXKkfHJJDnDTaY1-nGqVJfW/view
+
 Scrapes every public article from the OptiSigns help center (Zendesk API), converts it to clean Markdown, and keeps a **Gemini File Search** store in sync. Each day it uploads only what changed. `ask.py` answers questions from that store using the assignment's system prompt.
 
 ```
